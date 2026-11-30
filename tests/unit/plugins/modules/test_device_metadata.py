@@ -183,3 +183,38 @@ def test_requires_at_least_one_option(fake_swsscommon, run_module):
     assert result['failed'] is True
     assert 'one of the following is required' in result['msg']
     assert fake_swsscommon.writes == []
+
+
+def test_build_entry_includes_docker_routing_config_mode():
+    desired = device_metadata.build_device_metadata_entry(dict(docker_routing_config_mode='unified'))
+    assert desired == {'docker_routing_config_mode': 'unified'}
+
+
+@pytest.mark.parametrize('check_mode', (True, False))
+def test_docker_routing_config_mode(fake_swsscommon, run_module, check_mode):
+    seed(fake_swsscommon)
+    result = run_module(device_metadata, dict(docker_routing_config_mode='split-unified'), check_mode=check_mode)
+    expected = dict(LOCALHOST, docker_routing_config_mode='split-unified')
+    assert result['changed'] is True
+    assert result['diff'] == {'before': LOCALHOST, 'after': expected}
+    if check_mode:
+        assert fake_swsscommon.writes == []
+        assert fake_swsscommon.get_entry('DEVICE_METADATA', 'localhost') == LOCALHOST
+    else:
+        assert fake_swsscommon.writes == [
+            ('mod_entry', 'DEVICE_METADATA', 'localhost', {'docker_routing_config_mode': 'split-unified'})]
+        assert fake_swsscommon.get_entry('DEVICE_METADATA', 'localhost') == expected
+
+
+def test_docker_routing_config_mode_is_idempotent(fake_swsscommon, run_module):
+    seed(fake_swsscommon, dict(LOCALHOST, docker_routing_config_mode='unified'))
+    result = run_module(device_metadata, dict(docker_routing_config_mode='unified'))
+    assert result['changed'] is False
+    assert fake_swsscommon.writes == []
+
+
+def test_docker_routing_config_mode_rejects_unknown_value(fake_swsscommon, run_module):
+    seed(fake_swsscommon)
+    result = run_module(device_metadata, dict(docker_routing_config_mode='generated'), expect_failure=True)
+    assert 'value of docker_routing_config_mode must be one of' in result['msg']
+    assert fake_swsscommon.writes == []

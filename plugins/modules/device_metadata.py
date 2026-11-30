@@ -73,6 +73,15 @@ options:
       - The buffer model used by the buffer manager.
     type: str
     choices: [traditional, dynamic]
+  docker_routing_config_mode:
+    description:
+      - How FRR configuration is generated on the switch (C(docker_routing_config_mode)).
+      - V(separated) generates one FRR configuration file per daemon from CONFIG_DB;
+        V(unified) generates a single FRR configuration file from CONFIG_DB.
+      - V(split) does not generate FRR configuration from CONFIG_DB and uses one
+        file per daemon; V(split-unified) does not generate it and uses a single file.
+    type: str
+    choices: [separated, split, split-unified, unified]
   synchronous_mode:
     description:
       - Whether C(orchagent) runs in synchronous mode.
@@ -114,6 +123,10 @@ EXAMPLES = r'''
     mac: "02:00:00:00:00:01"
     bgp_asn: 65100
     default_bgp_status: up
+
+- name: Select FRR unified mode for CONFIG_DB driven BGP
+  community.sonic.device_metadata:
+    docker_routing_config_mode: unified
 
 - name: Make sure the switch is the expected SKU before configuring it
   community.sonic.device_metadata:
@@ -159,6 +172,7 @@ MANAGED_FIELDS = (
     'default_bgp_status',
     'default_pfcwd_status',
     'buffer_model',
+    'docker_routing_config_mode',
     'synchronous_mode',
 )
 
@@ -269,6 +283,8 @@ def run_module():
         default_bgp_status=dict(type='str', choices=['up', 'down']),
         default_pfcwd_status=dict(type='str', choices=['enable', 'disable']),
         buffer_model=dict(type='str', choices=['traditional', 'dynamic']),
+        docker_routing_config_mode=dict(
+            type='str', choices=['separated', 'split', 'split-unified', 'unified']),
         synchronous_mode=dict(type='str', choices=['enable', 'disable']),
         hwsku=dict(type='str'),
         platform=dict(type='str'),

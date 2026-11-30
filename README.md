@@ -40,6 +40,28 @@ sonic-sw1.example.com ansible_user=sonic ansible_password=password
 $ ansible-playbook -i inventory.ini set_port_play.yml
 ```
 
+## Available modules
+
+The collection manages SONiC CONFIG_DB objects with short, singular module
+names. The BGP modules write the tables read by `frrcfgd` in FRR unified mode:
+
+* BGP: `bgp_global` (`BGP_GLOBALS`), `bgp_global_af` (`BGP_GLOBALS_AF`),
+  `bgp_network` (`BGP_GLOBALS_AF_NETWORK`), `bgp_neighbor` (`BGP_NEIGHBOR`),
+  `bgp_neighbor_af` (`BGP_NEIGHBOR_AF`), `bgp_peer_group` (`BGP_PEER_GROUP`)
+  and `bgp_peer_range` (`BGP_PEER_RANGE`).
+* Device and system: `config_save`, `device_metadata`, `dns_nameserver`,
+  `feature`, `get_entry`, `hwsku`, `mgmt_interface`, `mgmt_vrf`, `ntp`,
+  `ntp_key`, `ntp_server`, `snmp`, `snmp_community`, `sonic_facts` and
+  `telemetry_client`.
+* Interfaces and switching: `acl_rule`, `acl_table`, `interface_ip`,
+  `interface_port`, `loopback`, `portchannel`, `portchannel_member`, `sflow`,
+  `sflow_collector`, `sflow_session`, `vlan`, `vlan_member`, `vxlan_map` and
+  `vxlan_tunnel`.
+* gNMI: `gnmi_client_cert` and `gnmi_server`.
+
+Use the fully qualified name, for example `community.sonic.bgp_global`, in
+playbooks.
+
 ## Code of Conduct
 
 We follow the [Ansible Code of Conduct](https://docs.ansible.com/ansible/devel/community/code_of_conduct.html) in all our interactions within this project.

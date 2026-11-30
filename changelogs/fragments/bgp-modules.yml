@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - Add the ``bgp_global``, ``bgp_global_af``, ``bgp_network``, ``bgp_neighbor``,
+    ``bgp_neighbor_af``, ``bgp_peer_group`` and ``bgp_peer_range`` modules for the
+    FRR unified-mode BGP CONFIG_DB tables.
+  - device_metadata - add the ``docker_routing_config_mode`` option with the
+    ``separated``, ``split``, ``split-unified`` and ``unified`` choices.
