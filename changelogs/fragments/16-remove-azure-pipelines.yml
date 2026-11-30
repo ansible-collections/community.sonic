@@ -1,0 +1,2 @@
+trivial:
+  - Remove the unused Azure Pipelines configuration (https://github.com/ansible-collections/community.sonic/issues/16).
