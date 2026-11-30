@@ -29,7 +29,7 @@ were checked: this collection does not import `ansible.module_utils.six`,
 | Sanity and existing tests for all supported core branches | GitHub sanity, unit, and integration matrices cover 2.19, 2.20, 2.21; runtime minimum is 2.19 | Run hosted GitHub checks before release |
 | [March 2026: test `devel` or `milestone`](https://forum.ansible.com/t/action-required-for-ansible-package-included-collections-ci-add-test-runs-against-devel-or-milestone-branch-of-ansible-core/45599) | `devel` is in the GitHub test and integration matrices; daily schedules run even without commits. The `devel` sanity and unit jobs are skipped (see below) | Monitor failures and update the matrix as branches reach EOL |
 | Current Ansible Forum communication links | README and contributor guide link to Get Help and collection development, using the existing `collections` tag | Maintainers should join the group and subscribe to news |
-| [Check Azure is still working (#16)](https://github.com/ansible-collections/community.sonic/issues/16) | Azure configuration retired; VM integration moves to GitHub-hosted KVM runners with daily runs | Verify a passing GitHub integration run and retire the old required Azure status |
+| [Check Azure is still working (#16)](https://github.com/ansible-collections/community.sonic/issues/16) | Azure configuration removed; VM integration runs on GitHub-hosted KVM runners with daily runs, and branch protection requires `check` instead of the old Azure status | Done |
 | Retired Debian Bullseye test images | Testbed uses Debian Trixie with a controller Python suitable for supported core releases | Build and boot the virtual switch on the integration runner |
 | No unexplained sanity ignores | Fixed script shebangs and removed obsolete ignores | Keep new ignores justified individually if ever needed |
 | Collection docs and packaging | Fixed template links, documented target requirements, lint/build checks in CI, excluded CI/editor files from artifacts | Check the release artifact and Galaxy metadata |
@@ -73,9 +73,8 @@ Initial infrastructure audit on 2026-10-24 (before GitHub migration):
   the upstream requirement to prevent bypasses still needs an administrator's
   review. No repository settings were changed during the source refresh.
 
-The old Azure testbed is replaced by GitHub Actions. Issue #16 can be resolved
-once the GitHub integration matrix has passed and the old Azure merge requirement
-has been removed. The custom testbed uses Debian Trixie, current core branches,
+The old Azure testbed is replaced by GitHub Actions, and branch protection no
+longer requires the Azure status. The custom testbed uses Debian Trixie, current core branches,
 8 GiB VM RAM, and bounded boot waiting. `SONIC_MEMORY_MIB` and
 `SONIC_BOOT_TIMEOUT` allow local tuning.
 
@@ -151,13 +150,11 @@ VM console logs, container logs, and ansible-test output are retained as GitHub
 artifacts for seven days, including after failure. Boot and download failures
 fail the job; unavailable KVM does not silently skip integration.
 
-The Azure pipeline is replaced by a tombstone with CI, PR, and scheduled
-triggers disabled, so Azure can read the trigger removal when this reaches main.
-Historical Azure runs are retained for reference. GitHub branch protection should require `check`, replacing the old
-`ansible-collections.community.sonic` status supplied by Azure, after the new
-GitHub integration jobs have been verified. Disabling the remote Azure pipeline
-and cancelling its already queued jobs requires Azure administrator access;
-disabling YAML triggers does not cancel already queued remote jobs.
+The Azure pipeline was first replaced by a tombstone with its CI, PR and
+scheduled triggers disabled, and the `.azure-pipelines` directory has since been
+removed. GitHub branch protection requires `check` in place of the old
+`ansible-collections.community.sonic` status that Azure supplied. Historical
+Azure runs are kept on the Azure side for reference.
 
 Both existing workflows were subsequently re-enabled and verified `active` via
 the GitHub API. The refresh and migration are published for review in
