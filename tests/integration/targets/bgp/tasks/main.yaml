@@ -1,8 +1,8 @@
 ---
 # The BGP modules only touch CONFIG_DB; frrcfgd applies the tables when the
-# switch runs FRR unified mode. The virtual switch has no BGP instance by
-# default, so the test skips itself when a BGP_GLOBALS entry already exists and
-# restores every table it writes in the always block.
+# switch runs FRR unified mode. The virtual switch may already carry BGP
+# neighbor entries without a BGP instance, so the test skips itself when any of
+# its own keys already exists and restores every entry it writes.
 
 - name: Read the BGP tables before the test
   community.sonic.get_entry:
@@ -25,7 +25,15 @@
     msg: "{{ bgp_globals_before }}"
 
 - name: Run the BGP module tests
-  when: bgp_globals_before | length == 0
+  when:
+    - "bgp_globals_before | length == 0"
+    - "'default|ipv4_unicast' not in bgp_globals_af_before"
+    - "'default|l2vpn_evpn' not in bgp_globals_af_before"
+    - "'default|ipv4_unicast|10.0.0.1/32' not in bgp_network_before"
+    - "'default|bgp-test-peers' not in bgp_peer_group_before"
+    - "'default|bgp-test-range' not in bgp_peer_range_before"
+    - "'default|10.0.0.2' not in bgp_neighbor_before"
+    - "'default|10.0.0.2|ipv4_unicast' not in bgp_neighbor_af_before"
   block:
     # -- bgp_global -----------------------------------------------------------
 
@@ -146,13 +154,18 @@
       diff: true
       register: network_check
 
+    - name: Read the network table after check mode
+      community.sonic.get_entry:
+        table: BGP_GLOBALS_AF_NETWORK
+      register: network_table_after_check
+
     - name: Check that check mode did not write the network
       ansible.builtin.assert:
         that:
           - network_check is changed
           - "network_check.diff.before == {}"
           - network_check.diff.after.backdoor == 'false'
-          - "bgp_before.results[2].value == {}"
+          - network_table_after_check.value == bgp_network_before
 
     - name: Originate the network
       community.sonic.bgp_network:
@@ -274,6 +287,11 @@
       diff: true
       register: neighbor_check
 
+    - name: Read the neighbor table after check mode
+      community.sonic.get_entry:
+        table: BGP_NEIGHBOR
+      register: neighbor_table_after_check
+
     - name: Check that check mode did not write the neighbor
       ansible.builtin.assert:
         that:
@@ -281,7 +299,7 @@
           - "neighbor_check.diff.before == {}"
           - neighbor_check.diff.after.asn == '65002'
           - neighbor_check.diff.after.admin_status == 'up'
-          - "bgp_before.results[5].value == {}"
+          - neighbor_table_after_check.value == bgp_neighbor_before
 
     - name: Add the neighbor
       community.sonic.bgp_neighbor:
@@ -338,13 +356,18 @@
       diff: true
       register: neighbor_af_check
 
+    - name: Read the neighbor address-family table after check mode
+      community.sonic.get_entry:
+        table: BGP_NEIGHBOR_AF
+      register: neighbor_af_table_after_check
+
     - name: Check that check mode did not write the neighbor address family
       ansible.builtin.assert:
         that:
           - neighbor_af_check is changed
           - "neighbor_af_check.diff.before == {}"
           - neighbor_af_check.diff.after.admin_status == 'up'
-          - "bgp_before.results[6].value == {}"
+          - neighbor_af_table_after_check.value == bgp_neighbor_af_before
 
     - name: Activate IPv4 unicast for the neighbor
       community.sonic.bgp_neighbor_af:
@@ -384,7 +407,15 @@
 
   always:
     - name: Remove the test BGP configuration when the test ran
-      when: bgp_globals_before | length == 0
+      when:
+        - "bgp_globals_before | length == 0"
+        - "'default|ipv4_unicast' not in bgp_globals_af_before"
+        - "'default|l2vpn_evpn' not in bgp_globals_af_before"
+        - "'default|ipv4_unicast|10.0.0.1/32' not in bgp_network_before"
+        - "'default|bgp-test-peers' not in bgp_peer_group_before"
+        - "'default|bgp-test-range' not in bgp_peer_range_before"
+        - "'default|10.0.0.2' not in bgp_neighbor_before"
+        - "'default|10.0.0.2|ipv4_unicast' not in bgp_neighbor_af_before"
       block:
         - name: Remove the neighbor address family
           community.sonic.bgp_neighbor_af:
