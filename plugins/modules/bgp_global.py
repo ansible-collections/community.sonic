@@ -173,9 +173,10 @@ options:
     description: Global BGP hold time in seconds.
     type: int
 notes:
-  - The C(BGP_GLOBALS) table is used by FRR unified mode; the switch must have
-    C(docker_routing_config_mode) set to V(unified) or V(separated), which
-    M(community.sonic.device_metadata) can do.
+  - The switch must run C(frrcfgd), which requires both
+    C(frr_mgmt_framework_config=true) and C(docker_routing_config_mode=unified)
+    (or V(split-unified)) in C(DEVICE_METADATA|localhost), plus a restart of the
+    C(bgp) container. M(community.sonic.device_metadata) sets both fields.
 author:
   - Christian Svensson (@bluecmd)
 '''

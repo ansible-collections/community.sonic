@@ -99,6 +99,10 @@ options:
     description: Advertise the local SVI IP address (C(advertise-svi-ip), L2VPN EVPN).
     type: bool
 notes:
+  - The switch must run C(frrcfgd), which requires both
+    C(frr_mgmt_framework_config=true) and C(docker_routing_config_mode=unified)
+    (or V(split-unified)) in C(DEVICE_METADATA|localhost), plus a restart of the
+    C(bgp) container. M(community.sonic.device_metadata) sets both fields.
   - The C(BGP_GLOBALS) entry referenced by O(vrf) is managed with
     M(community.sonic.bgp_global).
 author:

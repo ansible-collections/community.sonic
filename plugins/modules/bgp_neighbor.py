@@ -145,6 +145,10 @@ options:
     description: Replace the real AS with the local AS in outbound updates (C(local_as_replace_as)).
     type: bool
 notes:
+  - The switch must run C(frrcfgd), which requires both
+    C(frr_mgmt_framework_config=true) and C(docker_routing_config_mode=unified)
+    (or V(split-unified)) in C(DEVICE_METADATA|localhost), plus a restart of the
+    C(bgp) container. M(community.sonic.device_metadata) sets both fields.
   - The referenced C(BGP_GLOBALS), C(BGP_PEER_GROUP) and interface entries must
     already exist on the device.
   - O(auth_password) is marked C(no_log) and is removed from the returned diff.

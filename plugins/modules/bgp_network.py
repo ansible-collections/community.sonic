@@ -54,6 +54,10 @@ options:
     choices: [present, absent]
     default: present
 notes:
+  - The switch must run C(frrcfgd), which requires both
+    C(frr_mgmt_framework_config=true) and C(docker_routing_config_mode=unified)
+    (or V(split-unified)) in C(DEVICE_METADATA|localhost), plus a restart of the
+    C(bgp) container. M(community.sonic.device_metadata) sets both fields.
   - The C(BGP_GLOBALS_AF) entry referenced by O(vrf) and O(afi_safi) is managed
     with M(community.sonic.bgp_global_af).
 author:

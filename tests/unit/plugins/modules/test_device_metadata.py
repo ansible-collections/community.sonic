@@ -218,3 +218,39 @@ def test_docker_routing_config_mode_rejects_unknown_value(fake_swsscommon, run_m
     result = run_module(device_metadata, dict(docker_routing_config_mode='generated'), expect_failure=True)
     assert 'value of docker_routing_config_mode must be one of' in result['msg']
     assert fake_swsscommon.writes == []
+
+
+def test_build_entry_includes_frr_mgmt_framework_config():
+    desired = device_metadata.build_device_metadata_entry(dict(frr_mgmt_framework_config=True))
+    assert desired == {'frr_mgmt_framework_config': True}
+
+
+@pytest.mark.parametrize('check_mode', (True, False))
+def test_frr_mgmt_framework_config(fake_swsscommon, run_module, check_mode):
+    seed(fake_swsscommon)
+    result = run_module(device_metadata, dict(frr_mgmt_framework_config=True), check_mode=check_mode)
+    expected = dict(LOCALHOST, frr_mgmt_framework_config='true')
+    assert result['changed'] is True
+    assert result['diff'] == {'before': LOCALHOST, 'after': expected}
+    if check_mode:
+        assert fake_swsscommon.writes == []
+        assert fake_swsscommon.get_entry('DEVICE_METADATA', 'localhost') == LOCALHOST
+    else:
+        assert fake_swsscommon.writes == [
+            ('mod_entry', 'DEVICE_METADATA', 'localhost', {'frr_mgmt_framework_config': 'true'})]
+        assert fake_swsscommon.get_entry('DEVICE_METADATA', 'localhost') == expected
+
+
+def test_frr_mgmt_framework_config_is_idempotent(fake_swsscommon, run_module):
+    seed(fake_swsscommon, dict(LOCALHOST, frr_mgmt_framework_config='true'))
+    result = run_module(device_metadata, dict(frr_mgmt_framework_config=True))
+    assert result['changed'] is False
+    assert fake_swsscommon.writes == []
+
+
+def test_frr_mgmt_framework_config_can_be_disabled(fake_swsscommon, run_module):
+    seed(fake_swsscommon, dict(LOCALHOST, frr_mgmt_framework_config='true'))
+    result = run_module(device_metadata, dict(frr_mgmt_framework_config=False))
+    assert result['changed'] is True
+    assert result['diff']['after']['frr_mgmt_framework_config'] == 'false'
+    assert fake_swsscommon.get_entry('DEVICE_METADATA', 'localhost')['frr_mgmt_framework_config'] == 'false'

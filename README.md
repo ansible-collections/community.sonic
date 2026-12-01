@@ -43,12 +43,8 @@ $ ansible-playbook -i inventory.ini set_port_play.yml
 ## Available modules
 
 The collection manages SONiC CONFIG_DB objects with short, singular module
-names. The BGP modules write the tables read by `frrcfgd` in FRR unified mode:
+names.
 
-* BGP: `bgp_global` (`BGP_GLOBALS`), `bgp_global_af` (`BGP_GLOBALS_AF`),
-  `bgp_network` (`BGP_GLOBALS_AF_NETWORK`), `bgp_neighbor` (`BGP_NEIGHBOR`),
-  `bgp_neighbor_af` (`BGP_NEIGHBOR_AF`), `bgp_peer_group` (`BGP_PEER_GROUP`)
-  and `bgp_peer_range` (`BGP_PEER_RANGE`).
 * Device and system: `config_save`, `device_metadata`, `dns_nameserver`,
   `feature`, `get_entry`, `hwsku`, `mgmt_interface`, `mgmt_vrf`, `ntp`,
   `ntp_key`, `ntp_server`, `snmp`, `snmp_community`, `sonic_facts` and
@@ -58,6 +54,38 @@ names. The BGP modules write the tables read by `frrcfgd` in FRR unified mode:
   `sflow_collector`, `sflow_session`, `vlan`, `vlan_member`, `vxlan_map` and
   `vxlan_tunnel`.
 * gNMI: `gnmi_client_cert` and `gnmi_server`.
+
+The following BGP modules write tables read by `frrcfgd`:
+
+* `bgp_global` (`BGP_GLOBALS`), `bgp_global_af` (`BGP_GLOBALS_AF`),
+  `bgp_network` (`BGP_GLOBALS_AF_NETWORK`), `bgp_neighbor` (`BGP_NEIGHBOR`),
+  `bgp_neighbor_af` (`BGP_NEIGHBOR_AF`) and `bgp_peer_group`
+  (`BGP_PEER_GROUP`).
+
+`bgp_peer_range` manages `BGP_PEER_RANGE`, which is consumed by `bgpcfgd`, not
+by `frrcfgd`. The `frrcfgd` dynamic-listen table is
+`BGP_GLOBALS_LISTEN_PREFIX`, which this collection does not manage yet.
+
+To use the `frrcfgd` BGP modules, set both
+`DEVICE_METADATA|localhost` fields and restart the `bgp` container (or run
+`config reload`):
+
+```yaml
+- name: Enable CONFIG_DB-driven FRR configuration
+  community.sonic.device_metadata:
+    frr_mgmt_framework_config: true
+    docker_routing_config_mode: unified
+
+- name: Restart bgp so frrcfgd reads CONFIG_DB
+  ansible.builtin.systemd_service:
+    name: bgp
+    state: restarted
+  become: true
+```
+
+`docker_routing_config_mode` alone only chooses the FRR file layout. The
+`frr_mgmt_framework_config=true` field is what makes the `bgp` container run
+`frrcfgd` instead of `bgpcfgd`; without it, the BGP tables are ignored.
 
 Use the fully qualified name, for example `community.sonic.bgp_global`, in
 playbooks.

@@ -10,6 +10,12 @@
   loop: [BGP_GLOBALS, BGP_GLOBALS_AF, BGP_GLOBALS_AF_NETWORK, BGP_PEER_GROUP, BGP_PEER_RANGE, BGP_NEIGHBOR, BGP_NEIGHBOR_AF]
   register: bgp_before
 
+- name: Read the device metadata before the test
+  community.sonic.get_entry:
+    table: DEVICE_METADATA
+    key: localhost
+  register: device_metadata_before
+
 - name: Remember the previous BGP configuration
   ansible.builtin.set_fact:
     bgp_globals_before: "{{ bgp_before.results[0].value }}"
@@ -35,6 +41,44 @@
     - "'default|10.0.0.2' not in bgp_neighbor_before"
     - "'default|10.0.0.2|ipv4_unicast' not in bgp_neighbor_af_before"
   block:
+    # -- frrcfgd mode ---------------------------------------------------------
+
+    - name: Enable CONFIG_DB-driven FRR configuration
+      community.sonic.device_metadata:
+        frr_mgmt_framework_config: true
+        docker_routing_config_mode: unified
+      diff: true
+      register: frr_mode
+
+    - name: Read the DEVICE_METADATA entry after enabling frrcfgd
+      community.sonic.get_entry:
+        table: DEVICE_METADATA
+        key: localhost
+      register: frr_mode_entry
+
+    - name: Check that both frrcfgd settings are set
+      ansible.builtin.assert:
+        that:
+          - frr_mode.entry.frr_mgmt_framework_config == 'true'
+          - frr_mode.entry.docker_routing_config_mode == 'unified'
+          - frr_mode_entry.value.frr_mgmt_framework_config == 'true'
+          - frr_mode_entry.value.docker_routing_config_mode == 'unified'
+
+    - name: Restart bgp so it selects frrcfgd
+      ansible.builtin.systemd_service:
+        name: bgp
+        state: restarted
+      become: true
+
+    - name: Wait for the bgp service to be active
+      ansible.builtin.command: systemctl is-active bgp
+      become: true
+      changed_when: false
+      register: bgp_service
+      retries: 60
+      delay: 3
+      until: bgp_service.stdout == 'active'
+
     # -- bgp_global -----------------------------------------------------------
 
     - name: Predict the BGP global entry in check mode
@@ -405,6 +449,26 @@
           - neighbor_af_entry.value.max_prefix_limit == '100000'
           - neighbor_af_entry.value.max_prefix_warning_only == 'true'
 
+    # -- FRR applied the configuration ---------------------------------------
+
+    - name: Wait for frrcfgd to apply the BGP configuration
+      ansible.builtin.command: vtysh -c 'show running-config bgp'
+      become: true
+      changed_when: false
+      failed_when: false
+      register: frr_bgp_config
+      retries: 60
+      delay: 3
+      until:
+        - frr_bgp_config.stdout is search('router bgp 65001')
+        - frr_bgp_config.stdout is search('neighbor 10[.]0[.]0[.]2')
+
+    - name: Check that FRR received the BGP configuration
+      ansible.builtin.assert:
+        that:
+          - frr_bgp_config.stdout is search('router bgp 65001')
+          - frr_bgp_config.stdout is search('neighbor 10[.]0[.]0[.]2')
+
   always:
     - name: Remove the test BGP configuration when the test ran
       when:
@@ -466,15 +530,65 @@
             vrf: default
             state: absent
 
+        - name: Restore the original FRR metadata values
+          ansible.builtin.command:
+            argv:
+              - sonic-db-cli
+              - CONFIG_DB
+              - HSET
+              - DEVICE_METADATA|localhost
+              - "{{ item }}"
+              - "{{ device_metadata_before.value[item] }}"
+          become: true
+          changed_when: false
+          loop: [frr_mgmt_framework_config, docker_routing_config_mode]
+          when: device_metadata_before.value[item] is defined
+
+        - name: Remove FRR metadata fields that were not set originally
+          ansible.builtin.command:
+            argv:
+              - sonic-db-cli
+              - CONFIG_DB
+              - HDEL
+              - DEVICE_METADATA|localhost
+              - "{{ item }}"
+          become: true
+          changed_when: false
+          loop: [frr_mgmt_framework_config, docker_routing_config_mode]
+          when: device_metadata_before.value[item] is not defined
+
+        - name: Restart bgp with the original FRR settings
+          ansible.builtin.systemd_service:
+            name: bgp
+            state: restarted
+          become: true
+
+        - name: Wait for the restored bgp service to be active
+          ansible.builtin.command: systemctl is-active bgp
+          become: true
+          changed_when: false
+          register: bgp_restored_service
+          retries: 60
+          delay: 3
+          until: bgp_restored_service.stdout == 'active'
+
         - name: Read the BGP tables after cleanup
           community.sonic.get_entry:
             table: "{{ item }}"
           loop: [BGP_GLOBALS, BGP_GLOBALS_AF, BGP_GLOBALS_AF_NETWORK, BGP_PEER_GROUP, BGP_PEER_RANGE, BGP_NEIGHBOR, BGP_NEIGHBOR_AF]
           register: bgp_after
 
-        - name: Check that the previous BGP state was restored
+        - name: Read the device metadata after cleanup
+          community.sonic.get_entry:
+            table: DEVICE_METADATA
+            key: localhost
+          register: device_metadata_after
+
+        - name: Check that the previous BGP state and FRR metadata were restored
           ansible.builtin.assert:
             that:
+              - device_metadata_after.value.get('frr_mgmt_framework_config') == device_metadata_before.value.get('frr_mgmt_framework_config')
+              - device_metadata_after.value.get('docker_routing_config_mode') == device_metadata_before.value.get('docker_routing_config_mode')
               - bgp_after.results[0].value == bgp_globals_before
               - bgp_after.results[1].value == bgp_globals_af_before
               - bgp_after.results[2].value == bgp_network_before

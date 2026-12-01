@@ -14,7 +14,7 @@ short_description: Configure a dynamic BGP peer range on SONiC
 version_added: "0.5.0"
 description:
   - Manage one entry of the C(BGP_PEER_RANGE) table, keyed by VRF and peer-range
-    name, as read by C(frrcfgd) in FRR unified mode.
+    name. This table is consumed by C(bgpcfgd), not by C(frrcfgd).
   - A peer range creates BGP dynamic neighbors from an IP prefix. FRR attaches
     the listen range to a peer group whose name is the C(peer_range_name) key.
     O(peer_group) is therefore accepted as an alias for O(name); when both are
@@ -66,6 +66,9 @@ options:
     choices: [present, absent]
     default: present
 notes:
+  - The C(BGP_PEER_RANGE) table is consumed by C(bgpcfgd). It is not read by
+    C(frrcfgd), which uses C(BGP_GLOBALS_LISTEN_PREFIX) for dynamic listen
+    ranges; this collection does not manage that table yet.
   - The referenced C(BGP_PEER_GROUP) should already exist on the device.
   - The YANG model has no separate C(peer_group) field; its C(peer_range_name)
     key is the peer group that FRR uses for the listen range.

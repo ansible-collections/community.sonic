@@ -158,6 +158,10 @@ options:
     description: Configure the neighbor as a route server client (C(route_server_client)).
     type: bool
 notes:
+  - The switch must run C(frrcfgd), which requires both
+    C(frr_mgmt_framework_config=true) and C(docker_routing_config_mode=unified)
+    (or V(split-unified)) in C(DEVICE_METADATA|localhost), plus a restart of the
+    C(bgp) container. M(community.sonic.device_metadata) sets both fields.
   - The C(BGP_NEIGHBOR) entry referenced by O(vrf) and O(neighbor) is managed
     with M(community.sonic.bgp_neighbor).
 author:
