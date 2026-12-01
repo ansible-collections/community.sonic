@@ -1,0 +1,11 @@
+---
+minor_changes:
+  - Add the ``bgp_global``, ``bgp_global_af``, ``bgp_network``, ``bgp_neighbor``,
+    ``bgp_neighbor_af``, ``bgp_peer_group`` and ``bgp_peer_range`` modules for the
+    SONiC BGP CONFIG_DB tables. The frrcfgd-backed modules require both
+    ``frr_mgmt_framework_config=true`` and ``docker_routing_config_mode=unified``
+    in ``DEVICE_METADATA|localhost`` plus a ``bgp`` container restart;
+    ``bgp_peer_range`` manages the bgpcfgd-only ``BGP_PEER_RANGE`` table.
+  - device_metadata - add the ``docker_routing_config_mode`` option with the
+    ``separated``, ``split``, ``split-unified`` and ``unified`` choices, and the
+    boolean ``frr_mgmt_framework_config`` option.

@@ -73,6 +73,27 @@ options:
       - The buffer model used by the buffer manager.
     type: str
     choices: [traditional, dynamic]
+  docker_routing_config_mode:
+    description:
+      - How FRR configuration is generated on the switch (C(docker_routing_config_mode)).
+      - V(separated) generates one FRR configuration file per daemon from CONFIG_DB;
+        V(unified) generates a single FRR configuration file from CONFIG_DB.
+      - V(split) does not generate FRR configuration from CONFIG_DB and uses one
+        file per daemon; V(split-unified) does not generate it and uses a single file.
+      - This option selects the file layout only. The BGP modules also need
+        O(frr_mgmt_framework_config=true) and a restart of the C(bgp) container
+        so that C(frrcfgd), rather than C(bgpcfgd), applies the BGP tables.
+    type: str
+    choices: [separated, split, split-unified, unified]
+  frr_mgmt_framework_config:
+    description:
+      - Whether FRR configuration is managed through CONFIG_DB by C(frrcfgd)
+        (C(frr_mgmt_framework_config)).
+      - When V(true), the C(bgp) container runs C(frrcfgd); when V(false), it runs
+        C(bgpcfgd). The BGP modules in this collection require V(true).
+      - The setting is read when the C(bgp) container starts, so restart C(bgp)
+        (or run C(config reload)) after changing it.
+    type: bool
   synchronous_mode:
     description:
       - Whether C(orchagent) runs in synchronous mode.
@@ -98,6 +119,10 @@ notes:
   - At least one option must be given.
   - Fields cannot be removed from C(DEVICE_METADATA|localhost) with this module; it only
     sets the fields it is given.
+  - For CONFIG_DB-driven BGP, set both O(frr_mgmt_framework_config=true) and
+    O(docker_routing_config_mode=unified) (or V(split-unified)), then restart the
+    C(bgp) container. Setting O(docker_routing_config_mode) alone does not start
+    C(frrcfgd).
 
 author:
   - Christian Svensson (@bluecmd)
@@ -114,6 +139,11 @@ EXAMPLES = r'''
     mac: "02:00:00:00:00:01"
     bgp_asn: 65100
     default_bgp_status: up
+
+- name: Enable frrcfgd and unified FRR configuration for CONFIG_DB driven BGP
+  community.sonic.device_metadata:
+    frr_mgmt_framework_config: true
+    docker_routing_config_mode: unified
 
 - name: Make sure the switch is the expected SKU before configuring it
   community.sonic.device_metadata:
@@ -159,6 +189,8 @@ MANAGED_FIELDS = (
     'default_bgp_status',
     'default_pfcwd_status',
     'buffer_model',
+    'docker_routing_config_mode',
+    'frr_mgmt_framework_config',
     'synchronous_mode',
 )
 
@@ -269,6 +301,9 @@ def run_module():
         default_bgp_status=dict(type='str', choices=['up', 'down']),
         default_pfcwd_status=dict(type='str', choices=['enable', 'disable']),
         buffer_model=dict(type='str', choices=['traditional', 'dynamic']),
+        docker_routing_config_mode=dict(
+            type='str', choices=['separated', 'split', 'split-unified', 'unified']),
+        frr_mgmt_framework_config=dict(type='bool'),
         synchronous_mode=dict(type='str', choices=['enable', 'disable']),
         hwsku=dict(type='str'),
         platform=dict(type='str'),

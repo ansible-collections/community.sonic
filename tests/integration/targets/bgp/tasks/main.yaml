@@ -1,0 +1,598 @@
+---
+# The BGP modules only touch CONFIG_DB; frrcfgd applies the tables when the
+# switch runs FRR unified mode. The virtual switch may already carry BGP
+# neighbor entries without a BGP instance, so the test skips itself when any of
+# its own keys already exists and restores every entry it writes.
+
+- name: Read the BGP tables before the test
+  community.sonic.get_entry:
+    table: "{{ item }}"
+  loop: [BGP_GLOBALS, BGP_GLOBALS_AF, BGP_GLOBALS_AF_NETWORK, BGP_PEER_GROUP, BGP_PEER_RANGE, BGP_NEIGHBOR, BGP_NEIGHBOR_AF]
+  register: bgp_before
+
+- name: Read the device metadata before the test
+  community.sonic.get_entry:
+    table: DEVICE_METADATA
+    key: localhost
+  register: device_metadata_before
+
+- name: Remember the previous BGP configuration
+  ansible.builtin.set_fact:
+    bgp_globals_before: "{{ bgp_before.results[0].value }}"
+    bgp_globals_af_before: "{{ bgp_before.results[1].value }}"
+    bgp_network_before: "{{ bgp_before.results[2].value }}"
+    bgp_peer_group_before: "{{ bgp_before.results[3].value }}"
+    bgp_peer_range_before: "{{ bgp_before.results[4].value }}"
+    bgp_neighbor_before: "{{ bgp_before.results[5].value }}"
+    bgp_neighbor_af_before: "{{ bgp_before.results[6].value }}"
+
+- name: Show the previous BGP configuration
+  ansible.builtin.debug:
+    msg: "{{ bgp_globals_before }}"
+
+- name: Run the BGP module tests
+  when:
+    - "bgp_globals_before | length == 0"
+    - "'default|ipv4_unicast' not in bgp_globals_af_before"
+    - "'default|l2vpn_evpn' not in bgp_globals_af_before"
+    - "'default|ipv4_unicast|10.0.0.1/32' not in bgp_network_before"
+    - "'default|bgp-test-peers' not in bgp_peer_group_before"
+    - "'default|bgp-test-range' not in bgp_peer_range_before"
+    - "'default|192.0.2.2' not in bgp_neighbor_before"
+    - "'default|192.0.2.2|ipv4_unicast' not in bgp_neighbor_af_before"
+  block:
+    # -- frrcfgd mode ---------------------------------------------------------
+
+    - name: Enable CONFIG_DB-driven FRR configuration
+      community.sonic.device_metadata:
+        frr_mgmt_framework_config: true
+        docker_routing_config_mode: unified
+      diff: true
+      register: frr_mode
+
+    - name: Read the DEVICE_METADATA entry after enabling frrcfgd
+      community.sonic.get_entry:
+        table: DEVICE_METADATA
+        key: localhost
+      register: frr_mode_entry
+
+    - name: Check that both frrcfgd settings are set
+      ansible.builtin.assert:
+        that:
+          - frr_mode.entry.frr_mgmt_framework_config == 'true'
+          - frr_mode.entry.docker_routing_config_mode == 'unified'
+          - frr_mode_entry.value.frr_mgmt_framework_config == 'true'
+          - frr_mode_entry.value.docker_routing_config_mode == 'unified'
+
+    - name: Restart bgp so it selects frrcfgd
+      ansible.builtin.systemd_service:
+        name: bgp
+        state: restarted
+      become: true
+
+    - name: Wait for the bgp service to be active
+      ansible.builtin.command: systemctl is-active bgp
+      become: true
+      changed_when: false
+      register: bgp_service
+      retries: 60
+      delay: 3
+      until: bgp_service.stdout == 'active'
+
+    # -- bgp_global -----------------------------------------------------------
+
+    - name: Predict the BGP global entry in check mode
+      community.sonic.bgp_global:
+        vrf: default
+        local_asn: 65001
+        router_id: 10.0.0.1
+        log_nbr_state_changes: true
+      check_mode: true
+      diff: true
+      register: global_check
+
+    - name: Check that check mode did not write
+      ansible.builtin.assert:
+        that:
+          - global_check is changed
+          - "global_check.diff.before == {}"
+          - global_check.diff.after.local_asn == '65001'
+          - global_check.diff.after.router_id == '10.0.0.1'
+          - global_check.diff.after.log_nbr_state_changes == 'true'
+          - "bgp_before.results[0].value == {}"
+
+    - name: Create the BGP global entry
+      community.sonic.bgp_global:
+        vrf: default
+        local_asn: 65001
+        router_id: 10.0.0.1
+        log_nbr_state_changes: true
+      diff: true
+      register: global_create
+
+    - name: Create the BGP global entry again
+      community.sonic.bgp_global:
+        vrf: default
+        local_asn: 65001
+        router_id: 10.0.0.1
+        log_nbr_state_changes: true
+      register: global_again
+
+    - name: Read the BGP global entry
+      community.sonic.get_entry:
+        table: BGP_GLOBALS
+        key: default
+      register: global_entry
+
+    - name: Check the BGP global entry and idempotence
+      ansible.builtin.assert:
+        that:
+          - global_create is changed
+          - global_again is not changed
+          - global_again.diff.before == global_again.diff.after
+          - global_entry.value.local_asn == '65001'
+          - global_entry.value.router_id == '10.0.0.1'
+          - global_entry.value.log_nbr_state_changes == 'true'
+
+    # -- bgp_global_af --------------------------------------------------------
+
+    - name: Create the IPv4 unicast address family
+      community.sonic.bgp_global_af:
+        vrf: default
+        afi_safi: ipv4_unicast
+        max_ebgp_paths: 4
+      diff: true
+      register: af_create
+
+    - name: Create the IPv4 unicast address family again
+      community.sonic.bgp_global_af:
+        vrf: default
+        afi_safi: ipv4_unicast
+        max_ebgp_paths: 4
+      register: af_again
+
+    - name: Read the IPv4 unicast address family
+      community.sonic.get_entry:
+        table: BGP_GLOBALS_AF
+        key: default|ipv4_unicast
+      register: af_entry
+
+    - name: Check the address family and idempotence
+      ansible.builtin.assert:
+        that:
+          - af_create is changed
+          - af_again is not changed
+          - af_entry.value.max_ebgp_paths == '4'
+
+    - name: Create the EVPN address family
+      community.sonic.bgp_global_af:
+        vrf: default
+        afi_safi: l2vpn_evpn
+        advertise_all_vni: true
+        advertise_svi_ip: true
+      diff: true
+      register: evpn_af_create
+
+    - name: Read the EVPN address family
+      community.sonic.get_entry:
+        table: BGP_GLOBALS_AF
+        key: default|l2vpn_evpn
+      register: evpn_af_entry
+
+    - name: Check the EVPN address family
+      ansible.builtin.assert:
+        that:
+          - evpn_af_create is changed
+          - evpn_af_entry.value['advertise-all-vni'] == 'true'
+          - evpn_af_entry.value['advertise-svi-ip'] == 'true'
+
+    # -- bgp_network ----------------------------------------------------------
+
+    - name: Originate a network in check mode
+      community.sonic.bgp_network:
+        vrf: default
+        afi_safi: ipv4_unicast
+        prefix: 10.0.0.1/32
+        backdoor: false
+      check_mode: true
+      diff: true
+      register: network_check
+
+    - name: Read the network table after check mode
+      community.sonic.get_entry:
+        table: BGP_GLOBALS_AF_NETWORK
+      register: network_table_after_check
+
+    - name: Check that check mode did not write the network
+      ansible.builtin.assert:
+        that:
+          - network_check is changed
+          - "network_check.diff.before == {}"
+          - network_check.diff.after.backdoor == 'false'
+          - network_table_after_check.value == bgp_network_before
+
+    - name: Originate the network
+      community.sonic.bgp_network:
+        vrf: default
+        afi_safi: ipv4_unicast
+        prefix: 10.0.0.1/32
+        backdoor: false
+      diff: true
+      register: network_create
+
+    - name: Originate the network again
+      community.sonic.bgp_network:
+        vrf: default
+        afi_safi: ipv4_unicast
+        prefix: 10.0.0.1/32
+        backdoor: false
+      register: network_again
+
+    - name: Read the network entry
+      community.sonic.get_entry:
+        table: BGP_GLOBALS_AF_NETWORK
+        key: default|ipv4_unicast|10.0.0.1/32
+      register: network_entry
+
+    - name: Check the network and idempotence
+      ansible.builtin.assert:
+        that:
+          - network_create is changed
+          - network_again is not changed
+          - network_entry.value.backdoor == 'false'
+
+    # -- bgp_peer_group -------------------------------------------------------
+
+    - name: Create a peer group
+      community.sonic.bgp_peer_group:
+        vrf: default
+        name: bgp-test-peers
+        asn: 65002
+        description: Test peers
+        enabled: true
+      diff: true
+      register: peer_group_create
+
+    - name: Create the peer group again
+      community.sonic.bgp_peer_group:
+        vrf: default
+        name: bgp-test-peers
+        asn: 65002
+        description: Test peers
+        enabled: true
+      register: peer_group_again
+
+    - name: Read the peer group
+      community.sonic.get_entry:
+        table: BGP_PEER_GROUP
+        key: default|bgp-test-peers
+      register: peer_group_entry
+
+    - name: Check the peer group and idempotence
+      ansible.builtin.assert:
+        that:
+          - peer_group_create is changed
+          - peer_group_again is not changed
+          - peer_group_entry.value.asn == '65002'
+          - peer_group_entry.value.name == 'Test peers'
+          - peer_group_entry.value.admin_status == 'up'
+
+    # -- bgp_peer_range -------------------------------------------------------
+
+    - name: Create a dynamic peer range
+      community.sonic.bgp_peer_range:
+        vrf: default
+        name: bgp-test-range
+        ip_range:
+          - 192.0.2.0/24
+        peer_asn: 65002
+        src_address: 10.0.0.1
+      diff: true
+      register: peer_range_create
+
+    - name: Create the dynamic peer range again
+      community.sonic.bgp_peer_range:
+        vrf: default
+        name: bgp-test-range
+        ip_range:
+          - 192.0.2.0/24
+        peer_asn: 65002
+        src_address: 10.0.0.1
+      register: peer_range_again
+
+    - name: Read the dynamic peer range
+      community.sonic.get_entry:
+        table: BGP_PEER_RANGE
+        key: default|bgp-test-range
+      register: peer_range_entry
+
+    - name: Check the peer range and idempotence
+      ansible.builtin.assert:
+        that:
+          - peer_range_create is changed
+          - peer_range_again is not changed
+          - peer_range_entry.value.name == 'bgp-test-range'
+          - peer_range_entry.value.ip_range == ['192.0.2.0/24']
+          - peer_range_entry.value.peer_asn == '65002'
+
+    # -- bgp_neighbor ---------------------------------------------------------
+
+    - name: Add a neighbor in check mode
+      community.sonic.bgp_neighbor:
+        vrf: default
+        neighbor: 192.0.2.2
+        asn: 65002
+        peer_group_name: bgp-test-peers
+        local_addr: 10.1.0.1
+        ebgp_multihop_ttl: 5
+        name: Test neighbor
+        enabled: true
+      check_mode: true
+      diff: true
+      register: neighbor_check
+
+    - name: Read the neighbor table after check mode
+      community.sonic.get_entry:
+        table: BGP_NEIGHBOR
+      register: neighbor_table_after_check
+
+    - name: Check that check mode did not write the neighbor
+      ansible.builtin.assert:
+        that:
+          - neighbor_check is changed
+          - "neighbor_check.diff.before == {}"
+          - neighbor_check.diff.after.asn == '65002'
+          - neighbor_check.diff.after.admin_status == 'up'
+          - neighbor_table_after_check.value == bgp_neighbor_before
+
+    - name: Add the neighbor
+      community.sonic.bgp_neighbor:
+        vrf: default
+        neighbor: 192.0.2.2
+        asn: 65002
+        peer_group_name: bgp-test-peers
+        local_addr: 10.1.0.1
+        ebgp_multihop_ttl: 5
+        name: Test neighbor
+        enabled: true
+      diff: true
+      register: neighbor_create
+
+    - name: Add the neighbor again
+      community.sonic.bgp_neighbor:
+        vrf: default
+        neighbor: 192.0.2.2
+        asn: 65002
+        peer_group_name: bgp-test-peers
+        local_addr: 10.1.0.1
+        ebgp_multihop_ttl: 5
+        name: Test neighbor
+        enabled: true
+      register: neighbor_again
+
+    - name: Read the neighbor
+      community.sonic.get_entry:
+        table: BGP_NEIGHBOR
+        key: default|192.0.2.2
+      register: neighbor_entry
+
+    - name: Check the neighbor and idempotence
+      ansible.builtin.assert:
+        that:
+          - neighbor_create is changed
+          - neighbor_again is not changed
+          - neighbor_entry.value.asn == '65002'
+          - neighbor_entry.value.local_addr == '10.1.0.1'
+          - neighbor_entry.value.peer_group_name == 'bgp-test-peers'
+          - neighbor_entry.value.admin_status == 'up'
+
+    # -- bgp_neighbor_af ------------------------------------------------------
+
+    - name: Activate IPv4 unicast for the neighbor in check mode
+      community.sonic.bgp_neighbor_af:
+        vrf: default
+        neighbor: 192.0.2.2
+        afi_safi: ipv4_unicast
+        enabled: true
+        max_prefix_limit: 100000
+        max_prefix_warning_only: true
+      check_mode: true
+      diff: true
+      register: neighbor_af_check
+
+    - name: Read the neighbor address-family table after check mode
+      community.sonic.get_entry:
+        table: BGP_NEIGHBOR_AF
+      register: neighbor_af_table_after_check
+
+    - name: Check that check mode did not write the neighbor address family
+      ansible.builtin.assert:
+        that:
+          - neighbor_af_check is changed
+          - "neighbor_af_check.diff.before == {}"
+          - neighbor_af_check.diff.after.admin_status == 'up'
+          - neighbor_af_table_after_check.value == bgp_neighbor_af_before
+
+    - name: Activate IPv4 unicast for the neighbor
+      community.sonic.bgp_neighbor_af:
+        vrf: default
+        neighbor: 192.0.2.2
+        afi_safi: ipv4_unicast
+        enabled: true
+        max_prefix_limit: 100000
+        max_prefix_warning_only: true
+      diff: true
+      register: neighbor_af_create
+
+    - name: Activate IPv4 unicast for the neighbor again
+      community.sonic.bgp_neighbor_af:
+        vrf: default
+        neighbor: 192.0.2.2
+        afi_safi: ipv4_unicast
+        enabled: true
+        max_prefix_limit: 100000
+        max_prefix_warning_only: true
+      register: neighbor_af_again
+
+    - name: Read the neighbor address family
+      community.sonic.get_entry:
+        table: BGP_NEIGHBOR_AF
+        key: default|192.0.2.2|ipv4_unicast
+      register: neighbor_af_entry
+
+    - name: Check the neighbor address family and idempotence
+      ansible.builtin.assert:
+        that:
+          - neighbor_af_create is changed
+          - neighbor_af_again is not changed
+          - neighbor_af_entry.value.admin_status == 'up'
+          - neighbor_af_entry.value.max_prefix_limit == '100000'
+          - neighbor_af_entry.value.max_prefix_warning_only == 'true'
+
+    # -- FRR applied the configuration ---------------------------------------
+
+    - name: Wait for frrcfgd to apply the BGP configuration
+      ansible.builtin.command: vtysh -c 'show running-config bgp'
+      become: true
+      changed_when: false
+      failed_when: false
+      register: frr_bgp_config
+      retries: 60
+      delay: 3
+      until:
+        - frr_bgp_config.stdout is search('router bgp 65001')
+        - frr_bgp_config.stdout is search('neighbor 192[.]0[.]2[.]2')
+
+    - name: Check that FRR received the BGP configuration
+      ansible.builtin.assert:
+        that:
+          - frr_bgp_config.stdout is search('router bgp 65001')
+          - frr_bgp_config.stdout is search('neighbor 192[.]0[.]2[.]2')
+
+  always:
+    - name: Remove the test BGP configuration when the test ran
+      when:
+        - "bgp_globals_before | length == 0"
+        - "'default|ipv4_unicast' not in bgp_globals_af_before"
+        - "'default|l2vpn_evpn' not in bgp_globals_af_before"
+        - "'default|ipv4_unicast|10.0.0.1/32' not in bgp_network_before"
+        - "'default|bgp-test-peers' not in bgp_peer_group_before"
+        - "'default|bgp-test-range' not in bgp_peer_range_before"
+        - "'default|192.0.2.2' not in bgp_neighbor_before"
+        - "'default|192.0.2.2|ipv4_unicast' not in bgp_neighbor_af_before"
+      block:
+        - name: Remove the neighbor address family
+          community.sonic.bgp_neighbor_af:
+            vrf: default
+            neighbor: 192.0.2.2
+            afi_safi: ipv4_unicast
+            state: absent
+
+        - name: Remove the neighbor
+          community.sonic.bgp_neighbor:
+            vrf: default
+            neighbor: 192.0.2.2
+            state: absent
+
+        - name: Remove the peer range
+          community.sonic.bgp_peer_range:
+            vrf: default
+            name: bgp-test-range
+            state: absent
+
+        - name: Remove the peer group
+          community.sonic.bgp_peer_group:
+            vrf: default
+            name: bgp-test-peers
+            state: absent
+
+        - name: Remove the network
+          community.sonic.bgp_network:
+            vrf: default
+            afi_safi: ipv4_unicast
+            prefix: 10.0.0.1/32
+            state: absent
+
+        - name: Remove the EVPN address family
+          community.sonic.bgp_global_af:
+            vrf: default
+            afi_safi: l2vpn_evpn
+            state: absent
+
+        - name: Remove the IPv4 unicast address family
+          community.sonic.bgp_global_af:
+            vrf: default
+            afi_safi: ipv4_unicast
+            state: absent
+
+        - name: Remove the BGP global entry
+          community.sonic.bgp_global:
+            vrf: default
+            state: absent
+
+        - name: Restore the original FRR metadata values
+          ansible.builtin.command:
+            argv:
+              - sonic-db-cli
+              - CONFIG_DB
+              - HSET
+              - DEVICE_METADATA|localhost
+              - "{{ item }}"
+              - "{{ device_metadata_before.value[item] }}"
+          become: true
+          changed_when: false
+          loop: [frr_mgmt_framework_config, docker_routing_config_mode]
+          when: device_metadata_before.value[item] is defined
+
+        - name: Remove FRR metadata fields that were not set originally
+          ansible.builtin.command:
+            argv:
+              - sonic-db-cli
+              - CONFIG_DB
+              - HDEL
+              - DEVICE_METADATA|localhost
+              - "{{ item }}"
+          become: true
+          changed_when: false
+          loop: [frr_mgmt_framework_config, docker_routing_config_mode]
+          when: device_metadata_before.value[item] is not defined
+
+        - name: Restart bgp with the original FRR settings
+          ansible.builtin.systemd_service:
+            name: bgp
+            state: restarted
+          become: true
+
+        - name: Wait for the restored bgp service to be active
+          ansible.builtin.command: systemctl is-active bgp
+          become: true
+          changed_when: false
+          register: bgp_restored_service
+          retries: 60
+          delay: 3
+          until: bgp_restored_service.stdout == 'active'
+
+        - name: Read the BGP tables after cleanup
+          community.sonic.get_entry:
+            table: "{{ item }}"
+          loop: [BGP_GLOBALS, BGP_GLOBALS_AF, BGP_GLOBALS_AF_NETWORK, BGP_PEER_GROUP, BGP_PEER_RANGE, BGP_NEIGHBOR, BGP_NEIGHBOR_AF]
+          register: bgp_after
+
+        - name: Read the device metadata after cleanup
+          community.sonic.get_entry:
+            table: DEVICE_METADATA
+            key: localhost
+          register: device_metadata_after
+
+        - name: Check that the previous BGP state and FRR metadata were restored
+          ansible.builtin.assert:
+            that:
+              - device_metadata_after.value.get('frr_mgmt_framework_config') == device_metadata_before.value.get('frr_mgmt_framework_config')
+              - device_metadata_after.value.get('docker_routing_config_mode') == device_metadata_before.value.get('docker_routing_config_mode')
+              - bgp_after.results[0].value == bgp_globals_before
+              - bgp_after.results[1].value == bgp_globals_af_before
+              - bgp_after.results[2].value == bgp_network_before
+              - bgp_after.results[3].value == bgp_peer_group_before
+              - bgp_after.results[4].value == bgp_peer_range_before
+              - bgp_after.results[5].value == bgp_neighbor_before
+              - bgp_after.results[6].value == bgp_neighbor_af_before
