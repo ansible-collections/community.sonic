@@ -85,6 +85,7 @@ options:
         so that C(frrcfgd), rather than C(bgpcfgd), applies the BGP tables.
     type: str
     choices: [separated, split, split-unified, unified]
+    version_added: "0.5.0"
   frr_mgmt_framework_config:
     description:
       - Whether FRR configuration is managed through CONFIG_DB by C(frrcfgd)
@@ -94,6 +95,7 @@ options:
       - The setting is read when the C(bgp) container starts, so restart C(bgp)
         (or run C(config reload)) after changing it.
     type: bool
+    version_added: "0.5.0"
   synchronous_mode:
     description:
       - Whether C(orchagent) runs in synchronous mode.
