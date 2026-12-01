@@ -4,6 +4,34 @@ Ansible SONiC community collection Release Notes
 
 .. contents:: Topics
 
+v0.5.0
+======
+
+Release Summary
+---------------
+
+Adds BGP configuration through CONFIG_DB: seven new modules for the SONiC BGP
+tables, and the ``docker_routing_config_mode`` and ``frr_mgmt_framework_config``
+options of ``device_metadata`` that select FRR's unified, frrcfgd-managed mode.
+The unused Azure Pipelines configuration is removed.
+
+Minor Changes
+-------------
+
+- Add the ``bgp_global``, ``bgp_global_af``, ``bgp_network``, ``bgp_neighbor``, ``bgp_neighbor_af``, ``bgp_peer_group`` and ``bgp_peer_range`` modules for the SONiC BGP CONFIG_DB tables. The frrcfgd-backed modules require both ``frr_mgmt_framework_config=true`` and ``docker_routing_config_mode=unified`` in ``DEVICE_METADATA|localhost`` plus a ``bgp`` container restart; ``bgp_peer_range`` manages the bgpcfgd-only ``BGP_PEER_RANGE`` table.
+- device_metadata - add the ``docker_routing_config_mode`` option with the ``separated``, ``split``, ``split-unified`` and ``unified`` choices, and the boolean ``frr_mgmt_framework_config`` option.
+
+New Modules
+-----------
+
+- bgp_global - Configure the global BGP settings of a SONiC VRF
+- bgp_global_af - Configure the address\-family settings of a SONiC BGP instance
+- bgp_neighbor - Configure a BGP neighbor of a SONiC VRF
+- bgp_neighbor_af - Configure a BGP neighbor address family on SONiC
+- bgp_network - Originate a network from a SONiC BGP address family
+- bgp_peer_group - Configure a BGP peer group on SONiC
+- bgp_peer_range - Configure a dynamic BGP peer range on SONiC
+
 v0.4.0
 ======
 

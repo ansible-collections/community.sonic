@@ -80,7 +80,8 @@ longer requires the Azure status. The custom testbed uses Debian Trixie, current
 
 The refresh was released as version 0.4.0 on 2026-11-04 (tag `v0.4.0`), a
 minor version because the collection is still pre-1.0 and the ansible-core
-2.19 requirement is recorded under breaking changes in the changelog. Releases
+2.19 requirement is recorded under breaking changes in the changelog. Version
+0.5.0 (2026-12-01, tag `v0.5.0`) adds the BGP CONFIG_DB modules. Releases
 are GitHub tags and releases; the collection is not published on Galaxy.
 Ansible package inclusion requires a published version of at least 1.0.0 and
 an inclusion review; this audit does not claim package inclusion.

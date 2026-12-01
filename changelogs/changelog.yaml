@@ -290,3 +290,53 @@ releases:
       name: vxlan_tunnel
       namespace: ''
     release_date: '2026-11-04'
+  0.5.0:
+    changes:
+      minor_changes:
+      - Add the ``bgp_global``, ``bgp_global_af``, ``bgp_network``, ``bgp_neighbor``,
+        ``bgp_neighbor_af``, ``bgp_peer_group`` and ``bgp_peer_range`` modules for
+        the SONiC BGP CONFIG_DB tables. The frrcfgd-backed modules require both ``frr_mgmt_framework_config=true``
+        and ``docker_routing_config_mode=unified`` in ``DEVICE_METADATA|localhost``
+        plus a ``bgp`` container restart; ``bgp_peer_range`` manages the bgpcfgd-only
+        ``BGP_PEER_RANGE`` table.
+      - device_metadata - add the ``docker_routing_config_mode`` option with the ``separated``,
+        ``split``, ``split-unified`` and ``unified`` choices, and the boolean ``frr_mgmt_framework_config``
+        option.
+      release_summary: 'Adds BGP configuration through CONFIG_DB: seven new modules
+        for the SONiC BGP
+
+        tables, and the ``docker_routing_config_mode`` and ``frr_mgmt_framework_config``
+
+        options of ``device_metadata`` that select FRR''s unified, frrcfgd-managed
+        mode.
+
+        The unused Azure Pipelines configuration is removed.
+
+        '
+    fragments:
+    - 0.5.0-release-summary.yml
+    - 16-remove-azure-pipelines.yml
+    - bgp-modules.yml
+    modules:
+    - description: Configure the global BGP settings of a SONiC VRF
+      name: bgp_global
+      namespace: ''
+    - description: Configure the address\-family settings of a SONiC BGP instance
+      name: bgp_global_af
+      namespace: ''
+    - description: Configure a BGP neighbor of a SONiC VRF
+      name: bgp_neighbor
+      namespace: ''
+    - description: Configure a BGP neighbor address family on SONiC
+      name: bgp_neighbor_af
+      namespace: ''
+    - description: Originate a network from a SONiC BGP address family
+      name: bgp_network
+      namespace: ''
+    - description: Configure a BGP peer group on SONiC
+      name: bgp_peer_group
+      namespace: ''
+    - description: Configure a dynamic BGP peer range on SONiC
+      name: bgp_peer_range
+      namespace: ''
+    release_date: '2026-12-01'
