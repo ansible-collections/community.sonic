@@ -38,8 +38,8 @@
     - "'default|ipv4_unicast|10.0.0.1/32' not in bgp_network_before"
     - "'default|bgp-test-peers' not in bgp_peer_group_before"
     - "'default|bgp-test-range' not in bgp_peer_range_before"
-    - "'default|10.0.0.2' not in bgp_neighbor_before"
-    - "'default|10.0.0.2|ipv4_unicast' not in bgp_neighbor_af_before"
+    - "'default|192.0.2.2' not in bgp_neighbor_before"
+    - "'default|192.0.2.2|ipv4_unicast' not in bgp_neighbor_af_before"
   block:
     # -- frrcfgd mode ---------------------------------------------------------
 
@@ -320,10 +320,10 @@
     - name: Add a neighbor in check mode
       community.sonic.bgp_neighbor:
         vrf: default
-        neighbor: 10.0.0.2
+        neighbor: 192.0.2.2
         asn: 65002
         peer_group_name: bgp-test-peers
-        local_addr: 10.0.0.1
+        local_addr: 10.1.0.1
         ebgp_multihop_ttl: 5
         name: Test neighbor
         enabled: true
@@ -348,10 +348,10 @@
     - name: Add the neighbor
       community.sonic.bgp_neighbor:
         vrf: default
-        neighbor: 10.0.0.2
+        neighbor: 192.0.2.2
         asn: 65002
         peer_group_name: bgp-test-peers
-        local_addr: 10.0.0.1
+        local_addr: 10.1.0.1
         ebgp_multihop_ttl: 5
         name: Test neighbor
         enabled: true
@@ -361,10 +361,10 @@
     - name: Add the neighbor again
       community.sonic.bgp_neighbor:
         vrf: default
-        neighbor: 10.0.0.2
+        neighbor: 192.0.2.2
         asn: 65002
         peer_group_name: bgp-test-peers
-        local_addr: 10.0.0.1
+        local_addr: 10.1.0.1
         ebgp_multihop_ttl: 5
         name: Test neighbor
         enabled: true
@@ -373,7 +373,7 @@
     - name: Read the neighbor
       community.sonic.get_entry:
         table: BGP_NEIGHBOR
-        key: default|10.0.0.2
+        key: default|192.0.2.2
       register: neighbor_entry
 
     - name: Check the neighbor and idempotence
@@ -382,7 +382,7 @@
           - neighbor_create is changed
           - neighbor_again is not changed
           - neighbor_entry.value.asn == '65002'
-          - neighbor_entry.value.local_addr == '10.0.0.1'
+          - neighbor_entry.value.local_addr == '10.1.0.1'
           - neighbor_entry.value.peer_group_name == 'bgp-test-peers'
           - neighbor_entry.value.admin_status == 'up'
 
@@ -391,7 +391,7 @@
     - name: Activate IPv4 unicast for the neighbor in check mode
       community.sonic.bgp_neighbor_af:
         vrf: default
-        neighbor: 10.0.0.2
+        neighbor: 192.0.2.2
         afi_safi: ipv4_unicast
         enabled: true
         max_prefix_limit: 100000
@@ -416,7 +416,7 @@
     - name: Activate IPv4 unicast for the neighbor
       community.sonic.bgp_neighbor_af:
         vrf: default
-        neighbor: 10.0.0.2
+        neighbor: 192.0.2.2
         afi_safi: ipv4_unicast
         enabled: true
         max_prefix_limit: 100000
@@ -427,7 +427,7 @@
     - name: Activate IPv4 unicast for the neighbor again
       community.sonic.bgp_neighbor_af:
         vrf: default
-        neighbor: 10.0.0.2
+        neighbor: 192.0.2.2
         afi_safi: ipv4_unicast
         enabled: true
         max_prefix_limit: 100000
@@ -437,7 +437,7 @@
     - name: Read the neighbor address family
       community.sonic.get_entry:
         table: BGP_NEIGHBOR_AF
-        key: default|10.0.0.2|ipv4_unicast
+        key: default|192.0.2.2|ipv4_unicast
       register: neighbor_af_entry
 
     - name: Check the neighbor address family and idempotence
@@ -461,13 +461,13 @@
       delay: 3
       until:
         - frr_bgp_config.stdout is search('router bgp 65001')
-        - frr_bgp_config.stdout is search('neighbor 10[.]0[.]0[.]2')
+        - frr_bgp_config.stdout is search('neighbor 192[.]0[.]2[.]2')
 
     - name: Check that FRR received the BGP configuration
       ansible.builtin.assert:
         that:
           - frr_bgp_config.stdout is search('router bgp 65001')
-          - frr_bgp_config.stdout is search('neighbor 10[.]0[.]0[.]2')
+          - frr_bgp_config.stdout is search('neighbor 192[.]0[.]2[.]2')
 
   always:
     - name: Remove the test BGP configuration when the test ran
@@ -478,20 +478,20 @@
         - "'default|ipv4_unicast|10.0.0.1/32' not in bgp_network_before"
         - "'default|bgp-test-peers' not in bgp_peer_group_before"
         - "'default|bgp-test-range' not in bgp_peer_range_before"
-        - "'default|10.0.0.2' not in bgp_neighbor_before"
-        - "'default|10.0.0.2|ipv4_unicast' not in bgp_neighbor_af_before"
+        - "'default|192.0.2.2' not in bgp_neighbor_before"
+        - "'default|192.0.2.2|ipv4_unicast' not in bgp_neighbor_af_before"
       block:
         - name: Remove the neighbor address family
           community.sonic.bgp_neighbor_af:
             vrf: default
-            neighbor: 10.0.0.2
+            neighbor: 192.0.2.2
             afi_safi: ipv4_unicast
             state: absent
 
         - name: Remove the neighbor
           community.sonic.bgp_neighbor:
             vrf: default
-            neighbor: 10.0.0.2
+            neighbor: 192.0.2.2
             state: absent
 
         - name: Remove the peer range
