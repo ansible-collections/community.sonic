@@ -47,6 +47,20 @@ options:
       - Create the set with M(community.sonic.extended_community_set) before referencing it.
       - Check mode permits a set that another task would create.
     type: str
+  match_evpn_route_type:
+    description:
+      - Match the EVPN route type.
+      - Requires a switch image with frrcfgd support for EVPN route-type matches.
+    type: str
+    choices: [ead, macip, multicast, es, prefix]
+    version_added: "0.6.0"
+  match_mac_address:
+    description:
+      - Name of an exact MAC allowlist to match against an EVPN MAC/IP route.
+      - Create it with M(community.sonic.mac_access_list).
+      - Requires a switch image with frrcfgd support for MAC matches.
+    type: str
+    version_added: "0.6.0"
   state:
     description: Whether the statement should exist.
     type: str
@@ -82,7 +96,7 @@ diff:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.community.sonic.plugins.module_utils.config_db import ConfigDB, ConfigDBError, build_result
-from ansible_collections.community.sonic.plugins.module_utils.routing_policy import route_map_entry
+from ansible_collections.community.sonic.plugins.module_utils.routing_policy import EVPN_ROUTE_TYPES, route_map_entry
 
 TABLE = 'ROUTE_MAP'
 PARENT = 'ROUTE_MAP_SET'
@@ -96,6 +110,8 @@ def run_module():
             action=dict(type='str', choices=['permit', 'deny']),
             match_prefix_set=dict(type='str'),
             match_ext_community=dict(type='str'),
+            match_evpn_route_type=dict(type='str', choices=list(EVPN_ROUTE_TYPES)),
+            match_mac_address=dict(type='str'),
             state=dict(type='str', choices=['present', 'absent'], default='present'),
         ),
         required_if=[('state', 'present', ['action'])],
@@ -110,6 +126,7 @@ def run_module():
             for field, table, label in (
                 ('match_prefix_set', 'PREFIX_SET', 'prefix set'),
                 ('match_ext_community', 'EXTENDED_COMMUNITY_SET', 'extended community set'),
+                ('match_mac_address', 'MAC_ACCESS_LIST', 'MAC access list'),
             ):
                 if field in entry and not db.has_entry(table, entry[field]):
                     raise ConfigDBError('%s "%s" does not exist' % (label, entry[field]))

@@ -1,0 +1,2 @@
+minor_changes:
+  - route_map - match EVPN route types and MAC addresses on supported SONiC images.
