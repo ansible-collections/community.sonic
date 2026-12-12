@@ -5,7 +5,7 @@ __metaclass__ = type
 
 import pytest
 
-from ansible_collections.community.sonic.plugins.modules import interface_ip, prefix_set, route_map
+from ansible_collections.community.sonic.plugins.modules import extended_community_set, interface_ip, prefix_set, route_map
 
 
 @pytest.mark.parametrize('check_mode', [False, True])
@@ -133,3 +133,37 @@ def test_link_local_rejects_numbered_port_and_preserves_other_parent_fields(fake
     run_module(interface_ip, dict(args, state='absent'))
     assert fake_swsscommon.get_entry('INTERFACE', 'Ethernet24') == {'vrf_name': 'VrfBlue'}
     assert 'Ethernet24|192.0.2.1/24' in fake_swsscommon.get_table('INTERFACE')
+
+
+@pytest.mark.parametrize('check_mode', [False, True])
+def test_extended_community_set(fake_swsscommon, run_module, check_mode):
+    args = dict(name='EVPN-RT', route_targets=['65021:10999'])
+    result = run_module(extended_community_set, args, check_mode=check_mode)
+    assert result['changed']
+    assert result['diff']['after'] == {
+        'set_type': 'STANDARD', 'match_action': 'ANY', 'community_member': ['route-target:65021:10999'],
+    }
+    if check_mode:
+        assert not fake_swsscommon.writes
+    else:
+        assert not run_module(extended_community_set, args)['changed']
+        assert run_module(extended_community_set, dict(name='EVPN-RT', state='absent'))['changed']
+
+
+@pytest.mark.parametrize('targets', [[], ['65021'], ['65536:65536'], ['65021:4294967296']])
+def test_bad_route_targets_never_write(fake_swsscommon, run_module, targets):
+    result = run_module(extended_community_set, dict(name='EVPN-RT', route_targets=targets), expect_failure=True)
+    assert result['failed']
+    assert not fake_swsscommon.writes
+
+
+def test_route_map_matches_extended_community_set(fake_swsscommon, run_module):
+    args = dict(name='EVPN-MAP', sequence=10, action='permit', match_ext_community='EVPN-RT')
+    result = run_module(route_map, args, expect_failure=True)
+    assert 'extended community set "EVPN-RT" does not exist' in result['msg']
+    assert not fake_swsscommon.writes
+    run_module(extended_community_set, dict(name='EVPN-RT', route_targets=['65021:10999']))
+    run_module(route_map, args)
+    assert fake_swsscommon.get_entry('ROUTE_MAP', 'EVPN-MAP|10') == {
+        'route_operation': 'permit', 'match_ext_community': 'EVPN-RT',
+    }

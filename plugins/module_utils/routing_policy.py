@@ -32,7 +32,8 @@ def _action(value):
     return value
 
 
-def route_map_entry(name, sequence, action=None, match_prefix_set=None, state='present'):
+def route_map_entry(name, sequence, action=None, match_prefix_set=None, state='present',
+                    match_ext_community=None):
     key = join_key(policy_name(name), str(_sequence(sequence, 65535)))
     if state == 'absent':
         return key, None
@@ -40,6 +41,8 @@ def route_map_entry(name, sequence, action=None, match_prefix_set=None, state='p
     if match_prefix_set is not None:
         # frrcfgd selects the IPv4 or IPv6 match from PREFIX_SET.mode.
         entry['match_prefix_set'] = policy_name(match_prefix_set)
+    if match_ext_community is not None:
+        entry['match_ext_community'] = policy_name(match_ext_community)
     return key, entry
 
 
@@ -84,3 +87,22 @@ def prefix_set_entries(name, mode, prefixes):
         matches.add(match_key)
         entries[join_key(name, str(sequence), *match_key)] = {'action': _action(item.get('action', 'permit'))}
     return entries
+
+
+def route_target_set_entry(route_targets):
+    """Build a standard extended community set that matches any listed route target."""
+    if not isinstance(route_targets, list) or not route_targets:
+        raise ConfigDBError('route_targets must be a non-empty list')
+    members = []
+    for value in route_targets:
+        match = re.fullmatch(r'([0-9]{1,10}):([0-9]{1,10})', str(value))
+        if not match:
+            raise ConfigDBError('route target %r must have the form ASN:number' % value)
+        asn, local = map(int, match.groups())
+        local_max = 4294967295 if asn <= 65535 else 65535
+        if not 1 <= asn <= 4294967295 or local > local_max:
+            raise ConfigDBError('route target %r is out of range' % value)
+        member = 'route-target:%d:%d' % (asn, local)
+        if member not in members:
+            members.append(member)
+    return {'set_type': 'STANDARD', 'match_action': 'ANY', 'community_member': members}

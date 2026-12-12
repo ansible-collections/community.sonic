@@ -12,7 +12,7 @@ version_added: "0.6.0"
 description:
   - Manages one statement in C(ROUTE_MAP) and its parent in C(ROUTE_MAP_SET).
   - The parent is removed when the last statement is removed.
-  - Statements can match a prefix list. Other statements of the same map are managed separately.
+  - Statements can match a prefix list or an extended community set. Other statements of the same map are managed separately.
 extends_documentation_fragment:
   - community.sonic.attributes
 attributes:
@@ -37,6 +37,12 @@ options:
     description:
       - Prefix set to match. frrcfgd uses the set's mode to select IPv4 or IPv6.
       - Create the set with M(community.sonic.prefix_set) before referencing it.
+      - Check mode permits a set that another task would create.
+    type: str
+  match_ext_community:
+    description:
+      - Name of an extended community set to match.
+      - Create the set with M(community.sonic.extended_community_set) before referencing it.
       - Check mode permits a set that another task would create.
     type: str
   state:
@@ -87,6 +93,7 @@ def run_module():
             sequence=dict(type='int', required=True),
             action=dict(type='str', choices=['permit', 'deny']),
             match_prefix_set=dict(type='str'),
+            match_ext_community=dict(type='str'),
             state=dict(type='str', choices=['present', 'absent'], default='present'),
         ),
         required_if=[('state', 'present', ['action'])],
@@ -97,10 +104,13 @@ def run_module():
     try:
         key, entry = route_map_entry(**params)
         db = ConfigDB(module).connect()
-        if entry and 'match_prefix_set' in entry and not module.check_mode:
-            reference = entry['match_prefix_set']
-            if not db.has_entry('PREFIX_SET', reference):
-                raise ConfigDBError('prefix set "%s" does not exist' % reference)
+        if entry and not module.check_mode:
+            for field, table, label in (
+                ('match_prefix_set', 'PREFIX_SET', 'prefix set'),
+                ('match_ext_community', 'EXTENDED_COMMUNITY_SET', 'extended community set'),
+            ):
+                if field in entry and not db.has_entry(table, entry[field]):
+                    raise ConfigDBError('%s "%s" does not exist' % (label, entry[field]))
         parent_before = db.has_entry(PARENT, name)
         parent_after = parent_before
         if entry is not None and not parent_before:
