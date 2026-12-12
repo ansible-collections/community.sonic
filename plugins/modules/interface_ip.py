@@ -10,7 +10,7 @@ __metaclass__ = type
 DOCUMENTATION = r'''
 ---
 module: interface_ip
-short_description: Configure IP addresses on SONiC L3 interfaces
+short_description: Configure IP addresses and link-local mode on SONiC L3 interfaces
 version_added: "0.4.0"
 description:
   - Add and remove IPv4 and IPv6 addresses on Ethernet, PortChannel, VLAN and Loopback interfaces.
@@ -39,8 +39,16 @@ options:
         description:
             - The IPv4 or IPv6 address with prefix length, for example V(192.0.2.1/31) or V(2001:db8::1/64).
             - The address is stored in canonical form (compressed IPv6), so spelling differences do not cause changes.
-        required: true
         type: str
+    ipv6_link_local_only:
+        description:
+            - Manage C(ipv6_use_link_local_only) on a routed Ethernet port without adding an address.
+            - V(true) enables link-local-only mode. V(false) explicitly disables it.
+            - With O(state=absent), remove the field. O(remove_parent=true) also removes an otherwise empty
+              parent entry if it has no addresses.
+            - Mutually exclusive with O(address).
+        type: bool
+        version_added: "0.6.0"
     remove_parent:
         description:
             - With O(state=absent), also remove the interface's parent entry from the table when the removed
@@ -73,6 +81,11 @@ EXAMPLES = r'''
     interface: QSFP1
     address: 198.51.100.1/31
 
+- name: Route on a port using only the IPv6 link-local address
+  community.sonic.interface_ip:
+    interface: Ethernet24
+    ipv6_link_local_only: true
+
 - name: Addresses on several interfaces
   community.sonic.interface_ip:
     interface: "{{ item.interface }}"
@@ -99,7 +112,7 @@ interface:
 address:
     description: The address in canonical form, as stored in CONFIG_DB.
     type: str
-    returned: always
+    returned: when an address is managed
     sample: 2001:db8::1/64
 table:
     description: The CONFIG_DB table holding the interface's addresses.
@@ -175,16 +188,49 @@ def check_interface_usable(db, interface):
             raise ConfigDBError('interface "%s" is a member of %s and cannot have an IP address' % (interface, parent))
 
 
+def configure_link_local(module, db, interface, table):
+    params = module.params
+    if table != 'INTERFACE':
+        module.fail_json(msg='ipv6_link_local_only is only supported on Ethernet ports')
+    addresses = addresses_of(db, table, interface)
+    parent_exists = db.has_entry(table, interface)
+    entry = db.get_entry(table, interface)
+    field = 'ipv6_use_link_local_only'
+    if params['state'] == 'present':
+        if params['ipv6_link_local_only'] and addresses:
+            module.fail_json(msg='remove addresses before enabling IPv6 link-local-only mode on %s' % interface)
+        desired = dict(entry, **{field: 'enable' if params['ipv6_link_local_only'] else 'disable'})
+    elif field in entry:
+        desired = dict(entry)
+        del desired[field]
+        if params['remove_parent'] and not desired and not addresses:
+            desired = None
+    else:
+        desired = entry if parent_exists else None
+
+    change = db.ensure_entry(table, interface, desired)
+    module.exit_json(**build_result(
+        change.changed,
+        {interface: entry} if parent_exists else {},
+        {interface: desired} if desired is not None else {},
+        interface=interface, table=table, addresses=addresses,
+        parent_created=not parent_exists and desired is not None,
+        parent_removed=parent_exists and desired is None))
+
+
 def run_module():
     module_args = dict(
         interface=dict(type='str', required=True),
-        address=dict(type='str', required=True),
+        address=dict(type='str'),
+        ipv6_link_local_only=dict(type='bool'),
         remove_parent=dict(type='bool', default=False, required=False),
         state=dict(type='str', default='present', choices=['present', 'absent'], required=False),
     )
 
     module = AnsibleModule(
         argument_spec=module_args,
+        mutually_exclusive=[('address', 'ipv6_link_local_only')],
+        required_one_of=[('address', 'ipv6_link_local_only')],
         supports_check_mode=True
     )
 
@@ -192,7 +238,8 @@ def run_module():
     remove_parent = module.params['remove_parent']
 
     try:
-        address = normalize_prefix(module.params['address'])
+        if module.params['address'] is not None:
+            address = normalize_prefix(module.params['address'])
     except ConfigDBError as e:
         module.fail_json(msg=str(e))
 
@@ -203,6 +250,9 @@ def run_module():
         table = l3_interface_table(interface)
         if state == 'present':
             check_interface_usable(db, interface)
+        if module.params['ipv6_link_local_only'] is not None:
+            configure_link_local(module, db, interface, table)
+            return
     except ConfigDBError as e:
         module.fail_json(msg=str(e))
 
