@@ -1,2 +1,3 @@
 minor_changes:
   - route_map - match EVPN route types and MAC addresses on supported SONiC images.
+  - route_map - configure the preferred source address for routes installed by zebra on supported SONiC images.

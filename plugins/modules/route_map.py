@@ -61,6 +61,14 @@ options:
       - Requires a switch image with frrcfgd support for MAC matches.
     type: str
     version_added: "0.6.0"
+  set_src:
+    description:
+      - Set the preferred source address for routes installed by zebra.
+      - Accepts an IPv4 or IPv6 address without a zone.
+      - Requires a switch image with frrcfgd support for the C(set_src) field.
+      - To apply the statement to BGP routes in the default VRF, reference its map in C(ZEBRA_IP_PROTOCOL).
+    type: str
+    version_added: "0.6.0"
   state:
     description: Whether the statement should exist.
     type: str
@@ -112,6 +120,7 @@ def run_module():
             match_ext_community=dict(type='str'),
             match_evpn_route_type=dict(type='str', choices=list(EVPN_ROUTE_TYPES)),
             match_mac_address=dict(type='str'),
+            set_src=dict(type='str'),
             state=dict(type='str', choices=['present', 'absent'], default='present'),
         ),
         required_if=[('state', 'present', ['action'])],

@@ -206,3 +206,18 @@ def test_route_map_evpn_matches_require_mac_list(fake_swsscommon, run_module):
     assert fake_swsscommon.get_entry('ROUTE_MAP', 'EVPN-OUT|20') == {
         'route_operation': 'permit', 'match_evpn_route_type': 'macip', 'match_mac_address': 'EVPN-MACS',
     }
+
+
+@pytest.mark.parametrize(('address', 'canonical'), [('192.0.2.1', '192.0.2.1'), ('2001:0db8::1', '2001:db8::1')])
+def test_route_map_set_src(fake_swsscommon, run_module, address, canonical):
+    args = dict(name='BGP-SRC', sequence=10, action='permit', set_src=address)
+    assert run_module(route_map, args)['changed']
+    assert fake_swsscommon.get_entry('ROUTE_MAP', 'BGP-SRC|10') == {'route_operation': 'permit', 'set_src': canonical}
+    assert not run_module(route_map, args)['changed']
+
+
+@pytest.mark.parametrize('address', ['192.0.2.1/32', 'fe80::1%eth0', 'invalid'])
+def test_route_map_rejects_invalid_set_src(fake_swsscommon, run_module, address):
+    args = dict(name='BGP-SRC', sequence=10, action='permit', set_src=address)
+    assert run_module(route_map, args, expect_failure=True)['failed']
+    assert not fake_swsscommon.writes

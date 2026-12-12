@@ -35,7 +35,7 @@ def _action(value):
 
 
 def route_map_entry(name, sequence, action=None, match_prefix_set=None, state='present',
-                    match_ext_community=None, match_evpn_route_type=None, match_mac_address=None):
+                    match_ext_community=None, match_evpn_route_type=None, match_mac_address=None, set_src=None):
     key = join_key(policy_name(name), str(_sequence(sequence, 65535)))
     if state == 'absent':
         return key, None
@@ -51,6 +51,13 @@ def route_map_entry(name, sequence, action=None, match_prefix_set=None, state='p
         entry['match_evpn_route_type'] = match_evpn_route_type
     if match_mac_address is not None:
         entry['match_mac_address'] = policy_name(match_mac_address)
+    if set_src is not None:
+        try:
+            if not isinstance(set_src, str) or '%' in set_src:
+                raise ValueError
+            entry['set_src'] = str(ipaddress.ip_address(set_src))
+        except ValueError:
+            raise ConfigDBError('set_src must be an IPv4 or IPv6 address without a zone')
     return key, entry
 
 
