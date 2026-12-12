@@ -1,0 +1,128 @@
+#!/usr/bin/python
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+from __future__ import (absolute_import, division, print_function)
+__metaclass__ = type
+
+DOCUMENTATION = r'''
+---
+module: route_map
+short_description: Configure a SONiC route-map statement
+version_added: "0.6.0"
+description:
+  - Manages one statement in C(ROUTE_MAP) and its parent in C(ROUTE_MAP_SET).
+  - The parent is removed when the last statement is removed.
+  - Statements can match a prefix list. Other statements of the same map are managed separately.
+extends_documentation_fragment:
+  - community.sonic.attributes
+attributes:
+  check_mode:
+    support: full
+  diff_mode:
+    support: full
+options:
+  name:
+    description: Route-map name.
+    type: str
+    required: true
+  sequence:
+    description: Statement number from 1 to 65535.
+    type: int
+    required: true
+  action:
+    description: Statement operation. Required with O(state=present).
+    type: str
+    choices: [permit, deny]
+  match_prefix_set:
+    description:
+      - Prefix set to match. frrcfgd uses the set's mode to select IPv4 or IPv6.
+      - Create the set with M(community.sonic.prefix_set) before referencing it.
+      - Check mode permits a set that another task would create.
+    type: str
+  state:
+    description: Whether the statement should exist.
+    type: str
+    choices: [present, absent]
+    default: present
+notes:
+  - The switch must run C(frrcfgd) in unified routing mode.
+author:
+  - Christian Svensson (@bluecmd)
+'''
+
+EXAMPLES = r'''
+- name: Permit routes in the loopback prefix set
+  community.sonic.route_map:
+    name: UNDERLAY-OUT
+    sequence: 10
+    action: permit
+    match_prefix_set: LOCAL-LOOPBACKS
+
+- name: Deny other routes
+  community.sonic.route_map:
+    name: UNDERLAY-OUT
+    sequence: 100
+    action: deny
+'''
+
+RETURN = r'''
+diff:
+  description: Route-map and parent CONFIG_DB entries before and after the operation.
+  type: dict
+  returned: always
+'''
+
+from ansible.module_utils.basic import AnsibleModule
+from ansible_collections.community.sonic.plugins.module_utils.config_db import ConfigDB, ConfigDBError, build_result
+from ansible_collections.community.sonic.plugins.module_utils.routing_policy import route_map_entry
+
+TABLE = 'ROUTE_MAP'
+PARENT = 'ROUTE_MAP_SET'
+
+
+def run_module():
+    module = AnsibleModule(
+        argument_spec=dict(
+            name=dict(type='str', required=True),
+            sequence=dict(type='int', required=True),
+            action=dict(type='str', choices=['permit', 'deny']),
+            match_prefix_set=dict(type='str'),
+            state=dict(type='str', choices=['present', 'absent'], default='present'),
+        ),
+        required_if=[('state', 'present', ['action'])],
+        supports_check_mode=True,
+    )
+    params = module.params
+    name = params['name']
+    try:
+        key, entry = route_map_entry(**params)
+        db = ConfigDB(module).connect()
+        if entry and 'match_prefix_set' in entry and not module.check_mode:
+            reference = entry['match_prefix_set']
+            if not db.has_entry('PREFIX_SET', reference):
+                raise ConfigDBError('prefix set "%s" does not exist' % reference)
+        parent_before = db.has_entry(PARENT, name)
+        parent_after = parent_before
+        if entry is not None and not parent_before:
+            db.set_entry(PARENT, name, {})
+            parent_after = True
+        change = db.ensure_entry(TABLE, key, entry)
+        if entry is None and parent_before and not any(
+            row != key and row.startswith(name + '|') for row in db.get_keys(TABLE)
+        ):
+            db.delete_entry(PARENT, name)
+            parent_after = False
+    except ConfigDBError as exc:
+        module.fail_json(msg=str(exc))
+
+    before = {TABLE: {key: change.before} if change.before else {}, PARENT: {name: {}} if parent_before else {}}
+    after = {TABLE: {key: change.after} if change.after else {}, PARENT: {name: {}} if parent_after else {}}
+    module.exit_json(**build_result(change.changed or parent_before != parent_after, before, after))
+
+
+def main():
+    run_module()
+
+
+if __name__ == '__main__':
+    main()

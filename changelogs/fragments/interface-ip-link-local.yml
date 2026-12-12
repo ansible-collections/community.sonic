@@ -1,0 +1,2 @@
+minor_changes:
+  - interface_ip - manage IPv6 link-local-only mode on routed Ethernet ports without adding an IP address.
