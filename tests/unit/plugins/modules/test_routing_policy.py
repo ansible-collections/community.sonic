@@ -173,8 +173,10 @@ def test_route_map_matches_extended_community_set(fake_swsscommon, run_module):
 
 @pytest.mark.parametrize('check_mode', [False, True])
 def test_mac_access_list_normalizes_and_replaces(fake_swsscommon, run_module, check_mode):
-    args = dict(name='EVPN-MACS', mac_addresses=['02:00:00:00:00:BB', '02:00:00:00:00:01',
-                                                '02:00:00:00:00:bb'])
+    args = dict(
+        name='EVPN-MACS',
+        mac_addresses=['02:00:00:00:00:BB', '02:00:00:00:00:01', '02:00:00:00:00:bb'],
+    )
     result = run_module(mac_access_list, args, check_mode=check_mode)
     assert result['changed']
     assert result['diff']['after'] == {'mac_addresses': ['02:00:00:00:00:01', '02:00:00:00:00:bb']}
