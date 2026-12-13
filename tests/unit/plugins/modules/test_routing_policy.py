@@ -5,7 +5,9 @@ __metaclass__ = type
 
 import pytest
 
-from ansible_collections.community.sonic.plugins.modules import extended_community_set, interface_ip, prefix_set, route_map
+from ansible_collections.community.sonic.plugins.modules import (
+    extended_community_set, interface_ip, mac_access_list, prefix_set, route_map,
+)
 
 
 @pytest.mark.parametrize('check_mode', [False, True])
@@ -167,3 +169,57 @@ def test_route_map_matches_extended_community_set(fake_swsscommon, run_module):
     assert fake_swsscommon.get_entry('ROUTE_MAP', 'EVPN-MAP|10') == {
         'route_operation': 'permit', 'match_ext_community': 'EVPN-RT',
     }
+
+
+@pytest.mark.parametrize('check_mode', [False, True])
+def test_mac_access_list_normalizes_and_replaces(fake_swsscommon, run_module, check_mode):
+    args = dict(
+        name='EVPN-MACS',
+        mac_addresses=['02:00:00:00:00:BB', '02:00:00:00:00:01', '02:00:00:00:00:bb'],
+    )
+    result = run_module(mac_access_list, args, check_mode=check_mode)
+    assert result['changed']
+    assert result['diff']['after'] == {'mac_addresses': ['02:00:00:00:00:01', '02:00:00:00:00:bb']}
+    if check_mode:
+        assert not fake_swsscommon.writes
+    else:
+        assert not run_module(mac_access_list, args)['changed']
+        args['mac_addresses'] = ['02:00:00:00:00:bb']
+        assert run_module(mac_access_list, args)['changed']
+        assert fake_swsscommon.get_entry('MAC_ACCESS_LIST', 'EVPN-MACS') == dict(mac_addresses=args['mac_addresses'])
+        assert run_module(mac_access_list, dict(name='EVPN-MACS', state='absent'))['changed']
+        assert not run_module(mac_access_list, dict(name='EVPN-MACS', state='absent'))['changed']
+
+
+@pytest.mark.parametrize('mac_addresses', [[], ['02:00:00:00:00'], ['02:00:00:00:00:01 any']])
+def test_mac_access_list_rejects_malformed_input(fake_swsscommon, run_module, mac_addresses):
+    assert run_module(mac_access_list, dict(name='EVPN-MACS', mac_addresses=mac_addresses),
+                      expect_failure=True)['failed']
+    assert not fake_swsscommon.writes
+
+
+def test_route_map_evpn_matches_require_mac_list(fake_swsscommon, run_module):
+    args = dict(name='EVPN-OUT', sequence=20, action='permit', match_evpn_route_type='macip',
+                match_mac_address='EVPN-MACS')
+    assert run_module(route_map, args, expect_failure=True)['failed']
+    assert not fake_swsscommon.writes
+    run_module(mac_access_list, dict(name='EVPN-MACS', mac_addresses=['02:00:00:00:00:01']))
+    assert run_module(route_map, args)['changed']
+    assert fake_swsscommon.get_entry('ROUTE_MAP', 'EVPN-OUT|20') == {
+        'route_operation': 'permit', 'match_evpn_route_type': 'macip', 'match_mac_address': 'EVPN-MACS',
+    }
+
+
+@pytest.mark.parametrize(('address', 'canonical'), [('192.0.2.1', '192.0.2.1'), ('2001:0db8::1', '2001:db8::1')])
+def test_route_map_set_src(fake_swsscommon, run_module, address, canonical):
+    args = dict(name='BGP-SRC', sequence=10, action='permit', set_src=address)
+    assert run_module(route_map, args)['changed']
+    assert fake_swsscommon.get_entry('ROUTE_MAP', 'BGP-SRC|10') == {'route_operation': 'permit', 'set_src': canonical}
+    assert not run_module(route_map, args)['changed']
+
+
+@pytest.mark.parametrize('address', ['192.0.2.1/32', 'fe80::1%eth0', 'invalid'])
+def test_route_map_rejects_invalid_set_src(fake_swsscommon, run_module, address):
+    args = dict(name='BGP-SRC', sequence=10, action='permit', set_src=address)
+    assert run_module(route_map, args, expect_failure=True)['failed']
+    assert not fake_swsscommon.writes

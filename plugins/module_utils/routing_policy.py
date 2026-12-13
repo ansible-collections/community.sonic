@@ -9,6 +9,8 @@ import re
 
 from ansible_collections.community.sonic.plugins.module_utils.config_db import ConfigDBError, join_key
 
+EVPN_ROUTE_TYPES = ('ead', 'macip', 'multicast', 'es', 'prefix')
+_MAC = re.compile(r'[0-9a-f]{2}(?::[0-9a-f]{2}){5}\Z')
 _ACTIONS = ('permit', 'deny')
 _POLICY_NAME = re.compile(r'[A-Za-z0-9_.-]+\Z')
 _RANGE = re.compile(r'(\d+)\.\.(\d+)\Z')
@@ -33,7 +35,7 @@ def _action(value):
 
 
 def route_map_entry(name, sequence, action=None, match_prefix_set=None, state='present',
-                    match_ext_community=None):
+                    match_ext_community=None, match_evpn_route_type=None, match_mac_address=None, set_src=None):
     key = join_key(policy_name(name), str(_sequence(sequence, 65535)))
     if state == 'absent':
         return key, None
@@ -43,6 +45,19 @@ def route_map_entry(name, sequence, action=None, match_prefix_set=None, state='p
         entry['match_prefix_set'] = policy_name(match_prefix_set)
     if match_ext_community is not None:
         entry['match_ext_community'] = policy_name(match_ext_community)
+    if match_evpn_route_type is not None:
+        if match_evpn_route_type not in EVPN_ROUTE_TYPES:
+            raise ConfigDBError('invalid EVPN route type')
+        entry['match_evpn_route_type'] = match_evpn_route_type
+    if match_mac_address is not None:
+        entry['match_mac_address'] = policy_name(match_mac_address)
+    if set_src is not None:
+        try:
+            if not isinstance(set_src, str) or '%' in set_src:
+                raise ValueError
+            entry['set_src'] = str(ipaddress.ip_address(set_src))
+        except ValueError:
+            raise ConfigDBError('set_src must be an IPv4 or IPv6 address without a zone')
     return key, entry
 
 
@@ -106,3 +121,11 @@ def route_target_set_entry(route_targets):
         if member not in members:
             members.append(member)
     return {'set_type': 'STANDARD', 'match_action': 'ANY', 'community_member': members}
+
+
+def mac_access_list_entry(mac_addresses):
+    if not isinstance(mac_addresses, list) or not mac_addresses:
+        raise ConfigDBError('mac_addresses must be a non-empty list')
+    if any(not isinstance(mac, str) or not _MAC.fullmatch(mac.lower()) for mac in mac_addresses):
+        raise ConfigDBError('each MAC address must have six colon-separated hexadecimal bytes')
+    return {'mac_addresses': sorted({mac.lower() for mac in mac_addresses})}
